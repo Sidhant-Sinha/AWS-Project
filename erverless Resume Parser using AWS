@@ -1,0 +1,142 @@
+# 🧠 Resume Parser using AWS Textract, Lambda, S3 & DynamoDB
+
+This project parses resumes automatically using AWS services. Users upload resumes to an S3 bucket, which triggers a Lambda function. The function uses **Amazon Textract** to extract text and stores parsed details such as **Name**, **Email**, and **Skills** into **DynamoDB**.
+
+---
+
+## 🧩 Architecture Overview
+
+1. 🗂️ User uploads a resume (PDF/DOCX) to an **S3 bucket**  
+2. ⚡ S3 **triggers a Lambda** function  
+3. 🧠 Lambda calls **Amazon Textract** to extract text  
+4. 🧹 Lambda **parses** fields like Name, Email, Skills  
+5. 🗃️ Parsed data is stored in a **DynamoDB** table  
+
+---
+
+## 🔧 Step-by-Step Implementation
+
+### 1️⃣ Create an S3 Bucket
+
+- Go to **S3** in the AWS Console  
+- Click **Create bucket**  
+  - Name: `resume-upload-bucket`  
+  - Enable: **Block all public access** (for security)  
+- Upload test resumes in `.pdf` format to test
+
+---
+
+### 2️⃣ Create a DynamoDB Table
+
+- Go to **DynamoDB > Tables > Create Table**  
+  - Table Name: `ResumeData`  
+  - Partition Key: `email` (String)  
+- You can add more attributes like name, skills, phone, etc., during data insert
+
+---
+
+### 3️⃣ Create an IAM Role for Lambda
+
+- Go to **IAM > Roles > Create Role**  
+  - Trusted Entity: `Lambda`  
+  - Permissions:  
+    - `AmazonS3ReadOnlyAccess`  
+    - `AmazonTextractFullAccess`  
+    - `AmazonDynamoDBFullAccess`  
+    - `AWSLambdaBasicExecutionRole`  
+- Name the role: `LambdaTextractExecutionRole`
+
+---
+
+### 4️⃣ Create the Lambda Function
+
+- Go to **Lambda > Create function**  
+  - Name: `ResumeParser`  
+  - Runtime: `Python 3.9` or `3.12`  
+  - Role: Use existing → `LambdaTextractExecutionRole`
+
+---
+
+### 5️⃣ Lambda Function Code (Python)
+
+```python
+import json
+import boto3
+import re
+
+s3 = boto3.client('s3')
+textract = boto3.client('textract')
+dynamodb = boto3.resource('dynamodb')
+table = dynamodb.Table('ResumeData')
+
+def extract_email(text):
+    match = re.search(r'\\S+@\\S+', text)
+    return match.group() if match else \"not found\"
+
+def extract_name(text):
+    lines = text.split('\\n')
+    return lines[0] if lines else \"Unknown\"
+
+def extract_skills(text):
+    keywords = ['Python', 'Java', 'AWS', 'SQL', 'Machine Learning']
+    return [skill for skill in keywords if skill.lower() in text.lower()]
+
+def lambda_handler(event, context):
+    bucket = event['Records'][0]['s3']['bucket']['name']
+    key = event['Records'][0]['s3']['object']['key']
+
+    response = textract.detect_document_text(
+        Document={'S3Object': {'Bucket': bucket, 'Name': key}}
+    )
+
+    full_text = ' '.join([item[\"DetectedText\"] for item in response[\"Blocks\"] if item[\"BlockType\"] == \"LINE\"])
+
+    name = extract_name(full_text)
+    email = extract_email(full_text)
+    skills = extract_skills(full_text)
+
+    table.put_item(Item={
+        'email': email,
+        'name': name,
+        'skills': ', '.join(skills),
+        'filename': key
+    })
+
+    return {
+        'statusCode': 200,
+        'body': json.dumps('Resume parsed and stored successfully')
+    }
+
+6️⃣ Add S3 Trigger to Lambda
+Go to Lambda > ResumeParser > Configuration > Triggers
+
+Click + Add Trigger
+
+Select: S3
+
+Bucket: resume-upload-bucket
+
+Event type: PUT (ObjectCreated)
+
+7️⃣ Test the Workflow
+✅ Upload a .pdf resume to the S3 bucket
+✅ Wait a few seconds
+✅ Check the ResumeData table in DynamoDB
+✅ You should see extracted name, email, and skills
+
+🛠 Technologies Used
+AWS S3
+
+AWS Lambda
+
+Amazon Textract
+
+AWS DynamoDB
+
+IAM Roles & Permissions
+
+Python 3.9+
+
+📄 License
+This project is open-source and free to use.
+
