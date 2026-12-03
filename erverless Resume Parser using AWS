@@ -16,7 +16,7 @@ This project parses resumes automatically using AWS services. Users upload resum
 
 ## 🔧 Step-by-Step Implementation
 
-### 1️⃣ Create an S3 Bucket
+### 1️⃣ Create an S3 bucket
 
 - Go to **S3** in the AWS Console  
 - Click **Create bucket**  
